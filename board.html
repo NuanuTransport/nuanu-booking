@@ -35,6 +35,17 @@ button{font-family:inherit}
 .acct{font-size:12px;text-align:right;line-height:1.3;opacity:.85}
 .acct b{display:block;font-size:14px;opacity:1}
 .who button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:6px;padding:8px 12px;font-size:13px;cursor:pointer}
+.sndBtn{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:6px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+.sndBtn.on{background:#E8C873;color:var(--ink);font-weight:600}
+#alertBar{display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:70;max-width:92vw;width:440px;background:var(--card);border:2px solid var(--moss);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:14px 16px;font-size:15px;line-height:1.4}
+#alertBar.over{border-color:var(--stop)}
+#alertBar .al{padding:8px 0;border-bottom:1px solid #EDF0EC}
+#alertBar .al:first-child{padding-top:0}
+#alertBar b{display:block;font-size:13px;letter-spacing:.04em;margin-bottom:3px;color:var(--moss)}
+#alertBar .al.over b{color:var(--stop)}
+#alertList{max-height:60vh;overflow:auto}
+#alertBar .al span{white-space:pre-line}
+#alertBar button{margin-top:10px;padding:8px 14px;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--card);border-radius:6px;cursor:pointer}
 .ro{display:inline-block;margin-left:10px;font-size:11px;font-weight:600;background:#E8C873;color:var(--ink);border-radius:20px;padding:2px 9px;vertical-align:2px}
 
 nav{display:flex;gap:6px;padding:12px 22px 0;background:var(--ink);align-items:center;flex-wrap:wrap}
@@ -225,6 +236,7 @@ table.ft tr.t-temp td{color:var(--blue)}
     <div class="who">
       <div class="clock" id="clock">--:--</div>
       <div class="acct" id="acct"></div>
+      <button id="sndBtn" class="sndBtn" onclick="toggleSound()">Sound off</button>
       <button id="outBtn" onclick="doLogout()">Sign out</button>
     </div>
   </div>
@@ -258,6 +270,7 @@ table.ft tr.t-temp td{color:var(--blue)}
 
 <div id="modal" onclick="if (event.target === this) closeModal()"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
+<div id="alertBar"><div id="alertList"></div><button onclick="hideAlert()">OK</button></div>
 
 <script>
 /* ==========================================================
@@ -369,6 +382,7 @@ function apiPost(action, data) {
 
 function boot() {
   tick(); setInterval(tick, 20000);
+  syncSoundBtn();
 
   document.getElementById('lu').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') document.getElementById('lp').focus();
@@ -404,7 +418,7 @@ function startApp() {
   DATA = null;
   go('today');
   if (TIMER) clearInterval(TIMER);
-  TIMER = setInterval(function () { load(true); }, 60000);
+  TIMER = setInterval(function () { load(true); }, 30000);    // every 30 s, so alerts come quickly
 }
 
 function doLogin() {
@@ -509,6 +523,7 @@ function load(quiet) {
       return;
     }
     applyRole(r);
+    checkAlerts(r);
     DATA = r.jobs;
     LABELS = r.labels || {};
     if (r.drivers && r.drivers.length) setDrivers(r.drivers);
@@ -606,6 +621,159 @@ function ext(id, end, mins, btn) {
     toast(res && res.message ? res.message : 'Done');
     load(true);
   }).catch(function (err) { toast('Failed: ' + err.message); btn.disabled = false; });
+}
+
+
+/* ---------------- Sound alerts ----------------
+   New booking  : two rising notes + "New booking …"
+   Going over   : three low notes + "… is past its end time" / "… extended to …"
+   Browsers only play sound after a tap on the page, so the
+   "Sound" button switches it on (and remembers it for next time).
+------------------------------------------------ */
+
+var SOUND = lsGet('wo_board_sound') === 'on';
+var AUDIO = null;
+var SEEN = null;            // booking IDs already known
+var ENDS = {};              // id -> end time last seen, for running trips
+var OVER = {};              // id|end already announced as over time
+
+function toggleSound() {
+  SOUND = !SOUND;
+  lsSet('wo_board_sound', SOUND ? 'on' : 'off');
+  if (SOUND) { unlockAudio(); chime('new'); say('Sound is on.'); }
+  syncSoundBtn();
+}
+
+function syncSoundBtn() {
+  var b = document.getElementById('sndBtn');
+  if (!b) return;
+  var ready = AUDIO && AUDIO.state === 'running';
+  b.className = 'sndBtn' + (SOUND ? ' on' : '');
+  b.textContent = !SOUND ? 'Sound off' : (ready ? 'Sound on' : 'Sound on — tap page');
+}
+
+function unlockAudio() {
+  try {
+    if (!AUDIO) AUDIO = new (window.AudioContext || window.webkitAudioContext)();
+    if (AUDIO.state === 'suspended') AUDIO.resume();
+  } catch (e) {}
+  setTimeout(syncSoundBtn, 200);
+}
+// any tap or key unlocks sound once it was switched on before
+document.addEventListener('click', function () { if (SOUND) unlockAudio(); }, true);
+document.addEventListener('keydown', function () { if (SOUND) unlockAudio(); }, true);
+
+/** Short tones made in the browser — no sound files needed. */
+function chime(kind) {
+  if (!SOUND || !AUDIO) return;
+  try {
+    var notes = (kind === 'over') ? [[440, 0], [440, 0.35], [330, 0.7]] : [[660, 0], [880, 0.22]];
+    notes.forEach(function (n) {
+      var o = AUDIO.createOscillator(), g = AUDIO.createGain();
+      var t = AUDIO.currentTime + n[1];
+      o.type = (kind === 'over') ? 'square' : 'sine';
+      o.frequency.value = n[0];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(kind === 'over' ? 0.18 : 0.35, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g); g.connect(AUDIO.destination);
+      o.start(t); o.stop(t + 0.32);
+    });
+  } catch (e) {}
+}
+
+/** Spoken announcement, if the device has a voice. */
+function say(text) {
+  if (!SOUND || !window.speechSynthesis) return;
+  try {
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-GB'; u.rate = 0.95;
+    setTimeout(function () { window.speechSynthesis.speak(u); }, 900);   // after the chime
+  } catch (e) {}
+}
+
+/** Alerts stack up in one box until someone taps OK. */
+function showAlert(kind, title, text) {
+  var bar = document.getElementById('alertBar');
+  var list = document.getElementById('alertList');
+  if (bar.style.display !== 'block') { list.innerHTML = ''; bar.className = ''; }
+  var div = document.createElement('div');
+  div.className = 'al' + (kind === 'over' ? ' over' : '');
+  div.innerHTML = '<b>' + esc(title) + '</b><span>' + esc(text) + '</span>';
+  list.insertBefore(div, list.firstChild);
+  if (kind === 'over') bar.className = 'over';
+  bar.style.display = 'block';
+}
+function hideAlert() { document.getElementById('alertBar').style.display = 'none'; }
+
+var CHIME_AT = 0;
+function announce(kind, title, text, speech) {
+  showAlert(kind, title, text);
+  var wait = Math.max(0, CHIME_AT - Date.now());              // space chimes out, never on top of each other
+  CHIME_AT = Date.now() + wait + 1600;
+  setTimeout(function () { chime(kind); }, wait);
+  say(speech || text);
+}
+
+function niceType(v) { return String(v || '').replace('-seater', ' seater').replace(/ x1$/, ''); }
+function niceTime(t) {
+  var p = String(t || '').split(':'); var h = Number(p[0]) || 0, m = p[1] || '00';
+  return (h % 12 || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? ' a m' : ' p m');
+}
+
+/** Compares this refresh with the last one and announces what changed. */
+function checkAlerts(r) {
+  var jobs = r.jobs || {};
+  var all = [].concat(jobs.today || [], jobs.tomorrow || [], jobs.pending || []);
+  var first = (SEEN === null);
+  if (first) SEEN = {};
+
+  // ---- new bookings ----
+  var fresh = [];
+  all.forEach(function (j) {
+    if (!SEEN[j.id]) { SEEN[j.id] = true; if (!first) fresh.push(j); }
+  });
+  if (fresh.length === 1) {
+    var j = fresh[0];
+    announce('new', 'NEW BOOKING — ' + j.id,
+      j.date + ' ' + j.start + '–' + j.end + ' · ' + j.vehicle + (j.selfDrive ? ' (self drive)' : '') + ' · ' + j.req,
+      'New booking. ' + niceType(j.vehicle) + ', ' + j.date.replace(/^\w+ /, '') + ' at ' + niceTime(j.start) + '.');
+  } else if (fresh.length > 1) {
+    announce('new', fresh.length + ' NEW BOOKINGS',
+      fresh.map(function (x) { return x.id + ' · ' + x.date + ' ' + x.start; }).join('\n'),
+      fresh.length + ' new bookings.');
+  }
+
+  // ---- trips going over ----
+  var now = toMin(r.now || '');
+  (jobs.today || []).forEach(function (j) {
+    if (j.status !== 'ONGOING') { delete ENDS[j.id]; return; }
+    var s = toMin(j.start), e = toMin(j.end);
+    var who = String(j.req || '').replace(/ \(.*\)$/, '');
+
+    // extended while running
+    if (ENDS[j.id] && ENDS[j.id] !== j.end && !first) {
+      announce('over', 'GOING OVER — ' + j.id,
+        j.vehicle + ' · ' + j.req + '\nExtended to ' + j.end + ' (was ' + ENDS[j.id] + ')',
+        'Trip for ' + who + ' extended to ' + niceTime(j.end) + '.');
+    }
+    ENDS[j.id] = j.end;
+
+    // still running after its end time
+    var startedToday = (j.date === (r.labels && r.labels.today));
+    var past = !startedToday ? (e <= s ? now >= e : true)           // began yesterday
+             : (e > s ? now >= e : false);                         // began today; overnight ends tomorrow
+    var key = j.id + '|' + j.end;
+    if (past && r.now && !OVER[key]) {
+      OVER[key] = true;
+      if (!first) {
+        announce('over', 'OVER TIME — ' + j.id,
+          j.vehicle + ' · ' + j.req + '\nBooked until ' + j.end + ', still running.',
+          'Trip for ' + who + ' is past its end time.');
+      }
+    }
+  });
+  syncSoundBtn();
 }
 
 
