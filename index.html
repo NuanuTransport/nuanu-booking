@@ -84,7 +84,7 @@ textarea{resize:vertical;min-height:58px}
   min-height:74px;padding:10px 12px;background:var(--paper);border:1.5px solid var(--line);border-radius:var(--r);
   transition:border-color .15s,background .15s}
 .choice .n{font-size:30px;font-weight:800;line-height:1;letter-spacing:-.03em;font-variation-settings:'opsz' 96}
-.choice small{font-size:13px;color:var(--muted);font-weight:500}
+.choice small{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap;max-width:100%}
 .choice svg{width:30px;height:30px;stroke:var(--deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .choice input:checked + span{border-color:var(--canopy);background:var(--leaf);box-shadow:inset 0 0 0 1px var(--canopy)}
 .choice input:checked + span small{color:var(--canopy-d)}
@@ -224,7 +224,7 @@ dl.me dd{margin:2px 0 0;font-size:16px;word-break:break-word}
   .slip-foot::before{left:-11px;clip-path:inset(0 0 0 50%)}
   .slip-foot::after{right:-11px;clip-path:inset(0 50% 0 0)}
   .slip-line{display:none}
-  .fleet{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .fleet{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}
   .route{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding-left:0}
   .route::before,.route .field::before{display:none}
   .repair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:start}
