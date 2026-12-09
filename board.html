@@ -854,7 +854,7 @@ function checkAlerts(r) {
     ENDS[j.id] = j.end;
 
     // still running after its end time
-    var startedToday = (j.date === (r.labels && r.labels.today));
+    var startedToday = (j.date === (r.calToday || (r.labels && r.labels.today)));   // calendar date, not the 06:00 board day
     var past = !startedToday ? (e <= s ? now >= e : true)           // began yesterday
              : (e > s ? now >= e : false);                         // began today; overnight ends tomorrow
     var key = j.id + '|' + j.end;
