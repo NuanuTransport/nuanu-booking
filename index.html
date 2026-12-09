@@ -281,6 +281,11 @@ dl.me dd{margin:2px 0 0;color:var(--muted);word-break:break-word}
     <div id="rr-form">
       <p class="hint" style="margin:0 0 14px">For vehicles registered with the Mechanic team. The transport admin sets the date and time, and you get a Telegram message at every step.</p>
 
+      <div id="rrBehalf" style="display:none">
+        <div class="field"><label>Requester name</label><input type="text" id="rrGuestName"></div>
+        <div class="field"><label>Their department</label><input type="text" id="rrGuestDept"></div>
+      </div>
+
       <div class="field">
         <label>Vehicle</label>
         <div id="rrPicked"></div>
@@ -418,6 +423,7 @@ function start() {
     if (ON_BEHALF) {
       document.getElementById('behalf').style.display = 'block';
       document.getElementById('repeatBox').style.display = 'block';
+      document.getElementById('rrBehalf').style.display = 'block';
     }
 
     FLEET = r.fleet || {};
@@ -911,13 +917,17 @@ function rrSubmit() {
   if (!RR.picked) { showMsg('Choose the vehicle first.'); return; }
   var problem = val('rrProblem');
   if (problem.length < 5) { showMsg('Describe what happened to the vehicle.'); return; }
+  if (ON_BEHALF && !val('rrGuestName')) { showMsg('Type the requester name.'); return; }
 
   var btn = document.getElementById('rrBtn');
   RR.busy = true; btn.disabled = true;
   btn.textContent = RR.photo ? 'Sending with photo…' : 'Sending…';
   var rk = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // stops a double submit
 
-  apiPost('repairsubmit', { vehicleId: RR.picked.id, problem: problem, photo: RR.photo, rk: rk }).then(function (res) {
+  var payload = { vehicleId: RR.picked.id, problem: problem, photo: RR.photo, rk: rk };
+  if (ON_BEHALF) { payload.guestName = val('rrGuestName'); payload.guestDept = val('rrGuestDept'); }
+
+  apiPost('repairsubmit', payload).then(function (res) {
     RR.busy = false; btn.disabled = false; btn.textContent = 'Send repair request';
     if (res && res.ok) {
       document.getElementById('rrDoneTitle').textContent = 'Repair request ' + res.id + ' sent';
@@ -938,6 +948,7 @@ function rrReset() {
   rrUnpick();
   rrNoPhoto();
   document.getElementById('rrProblem').value = '';
+  ['rrGuestName', 'rrGuestDept'].forEach(function (id) { document.getElementById(id).value = ''; });
   document.getElementById('rr-done').style.display = 'none';
   document.getElementById('rr-form').style.display = 'block';
   document.body.scrollTop = 0; window.scrollTo(0, 0);
@@ -950,6 +961,7 @@ function drawMine(list) {
     return '<div class="bk">' +
       '<div class="top"><b>' + esc(x.id) + ' · ' + esc(x.vehicle) + '</b><span class="tag ' + js(x.status) + '">' + esc(x.status) + '</span></div>' +
       (x.type ? '<p>' + esc(x.type) + '</p>' : '') +
+      (x.bookedBy ? '<p>For: ' + esc([x.requester, x.dept].filter(Boolean).join(' · ')) + '</p>' : '') +
       '<p>Sent ' + esc(x.sent) + (x.photo ? ' · with photo' : '') + '</p>' +
       (x.when && (x.status === 'Confirmed' || x.status === 'In progress') ? '<p><b style="color:var(--moss)">Scheduled: ' + esc(x.when) + '</b></p>' : '') +
       (x.status === 'Rejected' && x.reason ? '<p>Reason: ' + esc(x.reason) + '</p>' : '') +
