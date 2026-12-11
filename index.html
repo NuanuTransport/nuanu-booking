@@ -233,6 +233,22 @@ dl.me dd{margin:2px 0 0;font-size:16px;word-break:break-word}
   .repair .cards{grid-template-columns:1fr}
 }
 @media (min-width:1280px){ .book{grid-template-columns:minmax(0,640px) 340px} }
+
+/* ---------- pop-up ---------- */
+#pop{position:fixed;inset:0;z-index:60;background:rgba(18,38,28,.55);display:none;align-items:flex-end;justify-content:center;padding:0}
+#pop.on{display:flex}
+.popbox{background:var(--paper);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+.popbox h2{margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:-.015em;line-height:1.25}
+.popbox p{margin:0 0 12px;color:var(--muted);font-size:14.5px}
+.popbox ul{margin:0 0 14px;padding:0;list-style:none}
+.popbox li{background:var(--brick-2);color:#6F2219;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:14px;line-height:1.45}
+.popbtns{display:grid;gap:8px;margin-top:6px}
+.popbtns a,.popbtns button{display:block;text-align:center;text-decoration:none;padding:13px;font-size:15.5px;font-weight:700;border-radius:var(--r);cursor:pointer;border:0}
+.popbtns .wa{background:#1F8A4C;color:#fff}
+.popbtns .tg{background:#2C7FB8;color:#fff}
+.popbtns .go2{background:var(--canopy);color:#fff}
+.popbtns .back{background:var(--paper);color:var(--deep);border:1.5px solid var(--line)}
+@media (min-width:640px){ #pop{align-items:center;padding:20px} .popbox{border-radius:16px;padding:24px} }
 @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
 </style>
 </head>
@@ -464,6 +480,15 @@ dl.me dd{margin:2px 0 0;font-size:16px;word-break:break-word}
       <dl class="me" id="meBody"><p class="empty">Loading…</p></dl>
     </section>
   </main>
+</div>
+
+<div id="pop" role="dialog" aria-modal="true" aria-labelledby="popTitle" onclick="if (event.target === this) closePop()">
+  <div class="popbox">
+    <h2 id="popTitle"></h2>
+    <ul id="popLines"></ul>
+    <p id="popText"></p>
+    <div class="popbtns" id="popBtns"></div>
+  </div>
 </div>
 
 <input type="file" id="rrQrFile" accept="image/*" capture="environment" style="display:none">
@@ -729,7 +754,7 @@ function countRepeat() {
 }
 
 
-function submitIt() {
+function submitIt(confirmShort) {
   var btn = document.getElementById('btn');
   hideMsg();
 
@@ -746,6 +771,7 @@ function submitIt() {
     payload.guestName = val('guestName');
     payload.guestDept = val('guestDept');
   }
+  if (confirmShort === true) payload.confirmShort = true;   // admin chose "Book anyway"
 
   var action = 'submit', repeat = repeatIsOn();
   if (repeat) {
@@ -770,6 +796,8 @@ function submitIt() {
       document.getElementById('done').style.display = 'block';
       document.body.scrollTop = 0;
       window.scrollTo(0, 0);
+    } else if (res && res.popup) {
+      showPop(res);
     } else {
       showMsg(res ? res.message : 'Something went wrong.');
     }
@@ -1175,6 +1203,27 @@ function updateSlip() {
   fv.addEventListener('change', updateSlip);
   updateSlip();
 })();
+
+
+/* ---------------- pop-up: no driver or vehicle ---------------- */
+
+function closePop() { document.getElementById('pop').className = ''; }
+
+function showPop(res) {
+  document.getElementById('popTitle').textContent = res.title || 'Not available';
+  document.getElementById('popText').textContent = res.message || '';
+  document.getElementById('popLines').innerHTML = (res.lines || []).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
+  var b = '';
+  if (res.popup === 'callcenter') {
+    var wa = String(res.whatsapp || '').replace(/\D/g, ''), tg = String(res.telegram || '').replace(/^@/, '');
+    if (wa) b += '<a class="wa" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp ' + esc(res.whatsapp) + '</a>';
+    if (tg) b += '<a class="tg" href="https://t.me/' + esc(tg) + '" target="_blank" rel="noopener">Telegram @' + esc(tg) + '</a>';
+  }
+  if (res.popup === 'short' && res.canOverride) b += '<button class="go2" onclick="closePop(); submitIt(true)">Book anyway</button>';
+  b += '<button class="back" onclick="closePop()">Change the booking</button>';
+  document.getElementById('popBtns').innerHTML = b;
+  document.getElementById('pop').className = 'on';
+}
 </script>
 </body>
 </html>
